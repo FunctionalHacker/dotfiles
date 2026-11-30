@@ -1,10 +1,10 @@
 volumes:
-  data: {}
+  data_19: {}
 
 services:
   postgres:
     container_name: postgres
-    image: postgres:18
+    image: postgres:19
     networks:
       - postgres
     ports:
@@ -12,7 +12,7 @@ services:
     env_file: .env
     volumes:
       - /etc/localtime:/etc/localtime:ro
-      - data:/var/lib/postgresql
+      - data_19:/var/lib/postgresql
     restart: unless-stopped
     labels:
       docker-volume-backup.archive-pre: >-

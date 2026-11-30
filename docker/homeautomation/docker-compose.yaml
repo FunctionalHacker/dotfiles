@@ -35,11 +35,10 @@ services:
   matter-server:
     image: ghcr.io/matter-js/matterjs-server
     container_name: matter-server
-    user: 0:0
     restart: unless-stopped
     network_mode: host
     environment:
-      - BLUETOOTH_ADAPTER=0
+      BLE_PROXY: true
     volumes:
       - /etc/localtime:/etc/localtime:ro
       - matter-server:/data/

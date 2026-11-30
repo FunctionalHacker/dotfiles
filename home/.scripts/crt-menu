@@ -1,49 +1,117 @@
 #!/bin/sh
 
-set -e
-
-CONTROLLER_HANDLER_PID=""
 DEVICE="/dev/input/js0"
 
-# Start controller input handler
-start_handler() {
-  jstest --event /dev/input/js0 2>/dev/null | while IFS= read -r line; do
-    # D-pad up
-    if echo "$line" | grep -qE "type 2.*number 7.*value -32767"; then
-      ydotool key 103:1 103:0
+RUNTIME_DIR="/tmp/crt-menu-$$"
+PAUSE_FILE="$RUNTIME_DIR/pause"
+ACK_FILE="$RUNTIME_DIR/paused"
 
-    # D-pad down
-    elif echo "$line" | grep -qE "type 2.*number 7.*value 32767"; then
-      ydotool key 108:1 108:0
+mkdir -p "$RUNTIME_DIR"
 
-    # A button
-    elif echo "$line" | grep -qE "type 1.*number 0.*value 1"; then
-      ydotool key 28:1 28:0
-
-    # B button (usually BTN_SOUTH)
-    elif echo "$line" | grep -q "BTN_SOUTH"; then
-      ydotool key 1:1 1:0
-    fi
-  done &
-} 2>/dev/null
-
-# Monitor for controller connection and start handler if needed
+# Controller handler, owned by the monitor process.
 monitor_controller() {
-  while true; do
-    if [ -e "$DEVICE" ] && [ -z "$CONTROLLER_HANDLER_PID" ]; then
-      CONTROLLER_HANDLER_PID=$(start_handler)
-    elif [ ! -e "$DEVICE" ] && [ -n "$CONTROLLER_HANDLER_PID" ]; then
-      kill "$CONTROLLER_HANDLER_PID" 2>/dev/null
-      wait "$CONTROLLER_HANDLER_PID" 2>/dev/null
-      CONTROLLER_HANDLER_PID=""
+  HANDLER_PID=""
+
+  stop_handler() {
+    if [ -n "$HANDLER_PID" ]; then
+      # Terminate the entire handler process group.
+      kill -TERM "-$HANDLER_PID" 2>/dev/null || :
+      wait "$HANDLER_PID" 2>/dev/null || :
+      HANDLER_PID=""
     fi
+  }
+
+  start_handler() {
+    # Create a separate session/process group so the entire
+    # listener pipeline can be terminated reliably.
+    setsid sh -c '
+      jstest --event "$1" 2>/dev/null | while IFS= read -r line; do
+
+        # D-pad up
+        if echo "$line" | grep -qE "type 2.*number 7.*value -32767"; then
+          ydotool key 103:1 103:0
+
+        # D-pad down
+        elif echo "$line" | grep -qE "type 2.*number 7.*value 32767"; then
+          ydotool key 108:1 108:0
+
+        # A button
+        elif echo "$line" | grep -qE "type 1.*number 0.*value 1"; then
+          ydotool key 28:1 28:0
+
+        # B button
+        elif echo "$line" | grep -q "BTN_SOUTH"; then
+          ydotool key 1:1 1:0
+        fi
+
+      done
+    ' sh "$DEVICE" >/dev/null 2>&1 &
+
+    HANDLER_PID=$!
+  }
+
+  cleanup_monitor() {
+    stop_handler
+    rm -f "$ACK_FILE"
+  }
+
+  trap cleanup_monitor 0
+  trap 'exit 0' HUP INT TERM
+
+  while :; do
+    if [ -e "$PAUSE_FILE" ]; then
+      # Applications such as RetroArch own controller input.
+      stop_handler
+      touch "$ACK_FILE"
+
+    else
+      rm -f "$ACK_FILE"
+
+      if [ -e "$DEVICE" ]; then
+        if [ -z "$HANDLER_PID" ]; then
+          start_handler
+        fi
+      else
+        stop_handler
+      fi
+    fi
+
     sleep 0.5
   done
 }
 
-# Start controller monitor in background
+# Pause controller handling and wait for confirmation.
+pause_controller() {
+  touch "$PAUSE_FILE"
+
+  while [ ! -e "$ACK_FILE" ]; do
+    sleep 0.05
+  done
+}
+
+# Resume controller handling.
+resume_controller() {
+  rm -f "$PAUSE_FILE"
+
+  while [ -e "$ACK_FILE" ]; do
+    sleep 0.05
+  done
+}
+
+# Start controller monitor.
 monitor_controller &
 CONTROLLER_MONITOR_PID=$!
+
+# Clean up on exit.
+cleanup() {
+  touch "$PAUSE_FILE"
+  kill "$CONTROLLER_MONITOR_PID" 2>/dev/null || :
+  wait "$CONTROLLER_MONITOR_PID" 2>/dev/null || :
+  rm -rf "$RUNTIME_DIR"
+}
+
+trap cleanup 0
+trap 'exit 0' HUP INT TERM
 
 gui() {
   kmscon-launch-gui "$@"
@@ -59,7 +127,7 @@ headless_discord() {
 }
 
 while :; do
-  CHOICE=$(dialog \
+  if CHOICE=$(dialog \
     --clear \
     --stdout \
     --no-ok \
@@ -74,51 +142,58 @@ while :; do
     5 "NeoVim" \
     6 "Firefox" \
     7 "Reboot" \
-    8 "Power off")
-
-  RET=$?
-
-  [ "$RET" -ne 0 ] && exit 0
+    8 "Power off"); then
+    :
+  else
+    exit 0
+  fi
 
   case "$CHOICE" in
   1)
+    pause_controller
     headless_discord start
     gui kodi
     headless_discord stop
+    resume_controller
     ;;
+
   2)
+    pause_controller
     headless_discord start
     gui retroarch
     headless_discord stop
+    resume_controller
     ;;
+
   3)
+    pause_controller
     headless_discord start
     gui gamescope -W 640 -H 480 -- steam -gamepadui -steamos3
     headless_discord stop
+    resume_controller
     ;;
+
   4)
     clear
-    $SHELL
+    "$SHELL"
     ;;
+
   5)
     nvim
     ;;
+
   6)
     cage firefox
     ;;
+
   7)
     reboot
     ;;
+
   8)
     systemctl poweroff
     ;;
   esac
+
   setterm --reset
 done
-
-# Kill monitor and handler
-kill "$CONTROLLER_MONITOR_PID" 2>/dev/null
-if [ -n "$CONTROLLER_HANDLER_PID" ]; then
-  kill "$CONTROLLER_HANDLER_PID" 2>/dev/null
-fi
-wait 2>/dev/null

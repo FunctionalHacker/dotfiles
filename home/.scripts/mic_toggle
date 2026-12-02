@@ -1,0 +1,13 @@
+#!/bin/sh
+
+SOURCE="@DEFAULT_AUDIO_SOURCE@"
+
+if wpctl get-volume "$SOURCE" | grep -q MUTED; then
+  # Currently muted -> unmute
+  wpctl set-mute "$SOURCE" 0
+  mpv "$HOME/.notifs/mic_active.flac"
+else
+  # Currently unmuted -> mute
+  wpctl set-mute "$SOURCE" 1
+  mpv "$HOME/.notifs/mic_off.flac"
+fi

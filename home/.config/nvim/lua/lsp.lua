@@ -1,7 +1,3 @@
-local function augroup(name)
-  return vim.api.nvim_create_augroup("user_" .. name, { clear = true })
-end
-
 -- Add LSP capabilities
 vim.lsp.config("*", {
   capabilities = require("blink.cmp").get_lsp_capabilities({
@@ -45,7 +41,7 @@ vim.lsp.config("ts_ls", {
 })
 
 vim.api.nvim_create_autocmd("LspAttach", {
-  group = augroup("lsp_attach"),
+  group = vim.api.nvim_create_augroup("user_lsp_attach", { clear = true }),
   callback = function(args)
     local client = vim.lsp.get_client_by_id(args.data.client_id)
     local buf = args.buf

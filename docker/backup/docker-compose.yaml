@@ -1,7 +1,7 @@
 volumes:
   homeautomation_hass:
     external: true
-  postgres_data:
+  postgres_data_19:
     external: true
 
 services:
@@ -61,7 +61,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - homeautomation_hass:/backup/homeautomation_hass:ro
-      - postgres_data:/backup/postgres_data:ro
+      - postgres_data_19:/backup/postgres_data:ro
 
 networks:
   msmtpd:

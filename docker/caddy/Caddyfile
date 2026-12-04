@@ -256,6 +256,11 @@ korhonen.cc, *.korhonen.cc {
 			reverse_proxy ketesa:8080
 		}
 
+		@nvr host nvr.korhonen.cc
+		handle @nvr {
+			reverse_proxy host.docker.internal:8655
+		}
+
 		@errors-demo host error.korhonen.cc
 		handle @errors-demo {
 			root * /usr/share/errorpages

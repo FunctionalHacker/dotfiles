@@ -8,6 +8,8 @@ volumes:
   matter-server: {}
   otbr: {}
   esphome: {}
+  neolink: {}
+  recordings: {}
   media:
     external: true
 
@@ -108,6 +110,15 @@ services:
       - DAC_READ_SEARCH
     security_opt:
       - apparmor:unconfined
+
+  neolink:
+    image: ghcr.io/borexola/neolink.net
+    container_name: neolink
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - neolink:/config
+      - recordings:/recordings
 
 networks:
   postgres:
